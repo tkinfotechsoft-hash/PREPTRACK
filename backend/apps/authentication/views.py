@@ -44,6 +44,7 @@ class LoginView(TokenObtainPairView):
 
 class RefreshView(TokenRefreshView):
     permission_classes = [permissions.AllowAny]
+    throttle_scope = "login"
 
 
 class LogoutView(APIView):

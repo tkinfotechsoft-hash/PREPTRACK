@@ -86,7 +86,7 @@ if DATABASE_URL and not DATABASE_URL.startswith("postgresql://user:password@host
         "default": dj_database_url.parse(
             DATABASE_URL,
             conn_max_age=600,
-            ssl_require=not DEBUG,
+            ssl_require=True,
         )
     }
 elif USE_SQLITE_FALLBACK or DEBUG:
