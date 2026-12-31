@@ -18,7 +18,7 @@ describe('PrepTrack ERP Frontend', () => {
       </ThemeProvider>
     );
     expect(screen.getByText('PrepTrack ERP')).toBeTruthy();
-    expect(screen.getByLabelText('Username')).toBeTruthy();
+    expect(screen.getByLabelText('Username or Email')).toBeTruthy();
     expect(screen.getByLabelText('Password')).toBeTruthy();
     expect(screen.getByRole('button', { name: /sign in/i })).toBeTruthy();
   });

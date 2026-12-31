@@ -1,4 +1,5 @@
 import os
+import sys
 from datetime import timedelta
 from pathlib import Path
 
@@ -84,7 +85,14 @@ WSGI_APPLICATION = "config.wsgi.application"
 DATABASE_URL = os.getenv("DATABASE_URL", "")
 USE_SQLITE_FALLBACK = os.getenv("USE_SQLITE_FALLBACK", "False").lower() in ("true", "1", "yes")
 
-if DATABASE_URL and not DATABASE_URL.startswith("postgresql://user:password@host"):
+if "test" in sys.argv:
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.sqlite3",
+            "NAME": ":memory:",
+        }
+    }
+elif DATABASE_URL and not DATABASE_URL.startswith("postgresql://user:password@host"):
     DATABASES = {
         "default": dj_database_url.parse(
             DATABASE_URL,

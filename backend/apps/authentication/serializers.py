@@ -1,10 +1,26 @@
 from django.contrib.auth import get_user_model
+from django.db.models import Q
 from rest_framework import serializers
+from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 from common.serializers import OwnerFKValidationMixin
 from common.validators import validate_image_file
 from .models import UserProfile, UserSettings
 
 User = get_user_model()
+
+
+class EmailOrUsernameTokenObtainPairSerializer(TokenObtainPairSerializer):
+    """Allow login using either username or email wired to the same Supabase user."""
+
+    def validate(self, attrs):
+        identifier = (attrs.get(self.username_field) or "").strip()
+        if identifier:
+            user = User.objects.filter(
+                Q(username__iexact=identifier) | Q(email__iexact=identifier)
+            ).first()
+            if user:
+                attrs[self.username_field] = user.username
+        return super().validate(attrs)
 
 
 class UserProfileSerializer(OwnerFKValidationMixin, serializers.ModelSerializer):

@@ -7,6 +7,7 @@ from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 from .models import UserProfile, UserSettings
 from .serializers import (
     ChangePasswordSerializer,
+    EmailOrUsernameTokenObtainPairSerializer,
     UserProfileSerializer,
     UserSettingsSerializer,
 )
@@ -23,14 +24,18 @@ def _get_or_create_profile_and_settings(user):
 class LoginView(TokenObtainPairView):
     permission_classes = [permissions.AllowAny]
     throttle_scope = "login"
+    serializer_class = EmailOrUsernameTokenObtainPairSerializer
 
     def post(self, request, *args, **kwargs):
         response = super().post(request, *args, **kwargs)
         if response.status_code == 200:
             from django.contrib.auth import get_user_model
+            from django.db.models import Q
             User = get_user_model()
-            username = request.data.get("username")
-            user = User.objects.filter(username=username).first()
+            identifier = (request.data.get("username") or "").strip()
+            user = User.objects.filter(
+                Q(username__iexact=identifier) | Q(email__iexact=identifier)
+            ).first()
             if user:
                 profile, user_settings = _get_or_create_profile_and_settings(user)
                 response.data["user"] = {
@@ -68,6 +73,12 @@ class ProfileView(generics.RetrieveUpdateAPIView):
     def get_object(self):
         profile, _ = _get_or_create_profile_and_settings(self.request.user)
         return profile
+
+    def perform_update(self, serializer):
+        profile = serializer.save()
+        if profile.email and profile.email != self.request.user.email:
+            self.request.user.email = profile.email
+            self.request.user.save(update_fields=["email"])
 
 
 class SettingsView(generics.RetrieveUpdateAPIView):

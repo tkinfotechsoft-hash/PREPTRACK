@@ -243,3 +243,14 @@ class PrepTrackIntegrationTests(APITestCase):
         self.assertEqual(_safe_csv_cell("=CMD()"), "'=CMD()")
         self.assertEqual(_safe_csv_cell("+1+1"), "'+1+1")
         self.assertEqual(_safe_csv_cell("Normal Subject"), "Normal Subject")
+
+    def test_login_with_email_or_username(self):
+        self.user.email = "aspirant@preptrack.local"
+        self.user.save(update_fields=["email"])
+        resp = self.client.post(
+            "/api/auth/login/",
+            {"username": "aspirant@preptrack.local", "password": "StrongPassword123!"},
+            format="json",
+        )
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(resp.data["user"]["username"], "aspirant")

@@ -7,7 +7,7 @@ import { Lock, User, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 
 const loginSchema = z.object({
-  username: z.string().min(1, 'Username is required'),
+  username: z.string().min(1, 'Username or email is required'),
   password: z.string().min(1, 'Password is required'),
 });
 
@@ -65,14 +65,14 @@ export const LoginPage: React.FC = () => {
 
         <form onSubmit={handleSubmit(onSubmit)} noValidate>
           <div className="form-group">
-            <label className="form-label" htmlFor="username">Username</label>
+            <label className="form-label" htmlFor="username">Username or Email</label>
             <div style={{ position: 'relative' }}>
               <User size={15} style={{ position: 'absolute', left: 12, top: 12, color: 'var(--text-muted)' }} />
               <input
                 id="username"
                 className="form-control"
                 style={{ paddingLeft: 36 }}
-                placeholder="Enter username"
+                placeholder="Enter username or email"
                 {...register('username')}
               />
             </div>
