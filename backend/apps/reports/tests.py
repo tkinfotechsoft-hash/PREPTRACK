@@ -1,0 +1,245 @@
+from datetime import date, time, timedelta
+from decimal import Decimal
+from django.contrib.auth import get_user_model
+from django.urls import reverse
+from rest_framework import status
+from rest_framework.test import APITestCase
+from apps.calendar_app.models import CalendarEvent
+from apps.examinations.models import Examination
+from apps.revisions.models import Revision
+from apps.syllabus.models import MainTopic, Subject, SubTopic
+from apps.tests.models import QuestionBank, Test, TestType
+
+User = get_user_model()
+
+
+class PrepTrackIntegrationTests(APITestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="aspirant", password="StrongPassword123!")
+        self.other_user = User.objects.create_user(username="intruder", password="StrongPassword123!")
+
+        # Login via JWT
+        resp = self.client.post("/api/auth/login/", {"username": "aspirant", "password": "StrongPassword123!"})
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.token = resp.data["access"]
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {self.token}")
+
+    def test_unauthorized_access_blocked(self):
+        self.client.credentials()
+        resp = self.client.get("/api/examinations/")
+        self.assertEqual(resp.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_user_ownership_isolation(self):
+        exam = Examination.objects.create(user=self.other_user, name="Secret Exam")
+        resp = self.client.get(f"/api/examinations/{exam.id}/")
+        self.assertEqual(resp.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_syllabus_hierarchy_progress_and_revision_workflow(self):
+        # 1. Create Exam -> Subject -> MainTopic -> 2 Subtopics
+        exam_resp = self.client.post("/api/examinations/", {"name": "UPSC CSE", "category": "UPSC", "exam_date": "2027-05-25"})
+        self.assertEqual(exam_resp.status_code, status.HTTP_201_CREATED)
+        exam_id = exam_resp.data["id"]
+
+        subj_resp = self.client.post("/api/subjects/", {"examination": exam_id, "name": "Indian Polity"})
+        subj_id = subj_resp.data["id"]
+
+        main_resp = self.client.post("/api/main-topics/", {"subject": subj_id, "title": "Fundamental Rights"})
+        main_id = main_resp.data["id"]
+
+        sub1 = self.client.post("/api/subtopics/", {"main_topic": main_id, "title": "Right to Equality"}).data
+        sub2 = self.client.post("/api/subtopics/", {"main_topic": main_id, "title": "Right to Freedom"}).data
+
+        # 2. Complete sub1 via progress update workflow
+        prog_resp = self.client.post(
+            "/api/progress/update/",
+            {
+                "sub_topic": sub1["id"],
+                "completion_percentage": 100,
+                "actual_duration_minutes": 90,
+                "status": "completed",
+                "study_date": date.today().isoformat(),
+            },
+        )
+        self.assertEqual(prog_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(prog_resp.data["overall_progress"]["percentage"], 50.0)
+        self.assertEqual(prog_resp.data["subject_progress"]["percentage"], 50.0)
+        self.assertEqual(prog_resp.data["revisions_generated"], 4)  # 1, 7, 15, 30 days
+        self.assertEqual(Revision.objects.filter(user=self.user, sub_topic_id=sub1["id"]).count(), 4)
+
+        # 3. Verify Dashboard reflects updated values
+        dash = self.client.get(f"/api/dashboard/summary/?examination={exam_id}")
+        self.assertEqual(dash.status_code, status.HTTP_200_OK)
+        self.assertEqual(dash.data["kpis"]["overall_percentage"], 50.0)
+        self.assertEqual(dash.data["kpis"]["today_actual_hours"], 1.5)
+        self.assertEqual(dash.data["kpis"]["completed_topics"], 1)
+
+    def test_study_schedule_overlap_and_calendar_sync(self):
+        exam = Examination.objects.create(user=self.user, name="TNPSC Group 1")
+        today_str = date.today().isoformat()
+
+        r1 = self.client.post(
+            "/api/study-schedules/",
+            {
+                "examination": str(exam.id),
+                "title": "Morning Session",
+                "study_date": today_str,
+                "start_time": "06:00",
+                "end_time": "07:00",
+            },
+        )
+        self.assertEqual(r1.status_code, status.HTTP_201_CREATED)
+        sched_id = r1.data["id"]
+
+        # Calendar event synced without duplicates
+        self.assertEqual(CalendarEvent.objects.filter(user=self.user, source_id=sched_id).count(), 1)
+
+        # Overlapping schedule returns 409 warning
+        r_overlap = self.client.post(
+            "/api/study-schedules/",
+            {
+                "examination": str(exam.id),
+                "title": "Overlap",
+                "study_date": today_str,
+                "start_time": "06:30",
+                "end_time": "07:30",
+            },
+        )
+        self.assertEqual(r_overlap.status_code, status.HTTP_409_CONFLICT)
+
+        # Rescheduling updates original calendar event (no duplicate)
+        tomorrow_str = (date.today() + timedelta(days=1)).isoformat()
+        r_resched = self.client.post(f"/api/study-schedules/{sched_id}/reschedule/", {"study_date": tomorrow_str})
+        self.assertEqual(r_resched.status_code, status.HTTP_200_OK)
+        self.assertEqual(CalendarEvent.objects.filter(user=self.user, source_id=sched_id).count(), 1)
+
+    def test_test_types_online_mcq_scoring_and_manual_results(self):
+        exam = Examination.objects.create(user=self.user, name="SSC CGL")
+        tt_resp = self.client.post("/api/test-types/", {"name": "Custom Mock", "default_duration_minutes": 30})
+        self.assertEqual(tt_resp.status_code, status.HTTP_201_CREATED)
+        tt_id = tt_resp.data["id"]
+
+        # Create Online MCQ test
+        test_resp = self.client.post(
+            "/api/tests/",
+            {
+                "name": "Quant Mini Mock",
+                "test_type": tt_id,
+                "examination": str(exam.id),
+                "duration_minutes": 30,
+                "maximum_marks": 4,
+                "total_questions": 2,
+                "marks_per_correct": 2,
+                "negative_marks": 0.5,
+                "test_mode": "online_mcq",
+                "status": "scheduled",
+            },
+        )
+        self.assertEqual(test_resp.status_code, status.HTTP_201_CREATED)
+        test_id = test_resp.data["id"]
+
+        # Cannot delete used test type
+        del_tt = self.client.delete(f"/api/test-types/{tt_id}/")
+        self.assertEqual(del_tt.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # Add 2 questions
+        q1 = QuestionBank.objects.create(
+            user=self.user, test_id=test_id, examination=exam,
+            question_text="2+2=?", option_a="3", option_b="4", option_c="5", option_d="6",
+            correct_answer="B", marks=Decimal("2.00"), negative_marks=Decimal("0.50")
+        )
+        q2 = QuestionBank.objects.create(
+            user=self.user, test_id=test_id, examination=exam,
+            question_text="3+3=?", option_a="5", option_b="6", option_c="7", option_d="8",
+            correct_answer="B", marks=Decimal("2.00"), negative_marks=Decimal("0.50")
+        )
+
+        # Start test -> verify correct_answer not exposed
+        start_resp = self.client.post(f"/api/tests/{test_id}/start/")
+        self.assertEqual(start_resp.status_code, status.HTTP_200_OK)
+        self.assertNotIn("correct_answer", start_resp.data["questions"][0])
+
+        # Answer q1 correctly (B) and q2 incorrectly (A)
+        self.client.post(f"/api/tests/{test_id}/save-answer/", {"question": str(q1.id), "selected_option": "B"})
+        self.client.post(f"/api/tests/{test_id}/save-answer/", {"question": str(q2.id), "selected_option": "A"})
+
+        # Submit -> score should be 2.0 - 0.5 = 1.5 / 4.0 = 37.5%, accuracy = 50%
+        sub_resp = self.client.post(f"/api/tests/{test_id}/submit/")
+        self.assertEqual(sub_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(float(sub_resp.data["marks_obtained"]), 1.5)
+        self.assertEqual(float(sub_resp.data["accuracy_percentage"]), 50.0)
+
+        # Manual result validation failure
+        bad_manual = self.client.post(
+            "/api/test-results/manual/",
+            {
+                "test": test_id,
+                "total_questions": 10,
+                "attempted_count": 8,
+                "correct_count": 5,
+                "incorrect_count": 2,  # 5+2 != 8
+                "unattempted_count": 2,
+                "marks_obtained": 10,
+                "maximum_marks": 20,
+            },
+        )
+        self.assertEqual(bad_manual.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # Report exports
+        for fmt in ("csv", "xlsx", "pdf"):
+            exp = self.client.get(f"/api/reports/weekly/?export={fmt}")
+            self.assertEqual(exp.status_code, status.HTTP_200_OK)
+
+    def test_cross_user_fk_idor_and_mass_assignment_blocked(self):
+        other_exam = Examination.objects.create(user=self.other_user, name="Other User Exam")
+        other_subj = Subject.objects.create(user=self.other_user, examination=other_exam, name="Other Subject")
+
+        # Attempting to attach another user's Examination FK to Subject must fail with 400
+        resp_subj = self.client.post(
+            "/api/subjects/",
+            {"examination": str(other_exam.id), "name": "Hijacked Subject"},
+            format="json",
+        )
+        self.assertEqual(resp_subj.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # Attempting to attach another user's Subject FK to Note must fail with 400
+        resp_note = self.client.post(
+            "/api/notes/",
+            {"title": "Hijacked Note", "content": "test", "subject": str(other_subj.id)},
+            format="json",
+        )
+        self.assertEqual(resp_note.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # Attempting to spoof `user` field in examination creation must still assign self.user
+        resp_exam = self.client.post(
+            "/api/examinations/",
+            {"name": "My Exam", "user": self.other_user.id},
+            format="json",
+        )
+        self.assertEqual(resp_exam.status_code, status.HTTP_201_CREATED)
+        created_exam = Examination.objects.get(id=resp_exam.data["id"])
+        self.assertEqual(created_exam.user_id, self.user.id)
+
+    def test_jwt_logout_blacklist_and_upload_security(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        # Login & logout blacklists refresh token
+        login_resp = self.client.post("/api/auth/login/", {"username": "aspirant", "password": "StrongPassword123!"}, format="json")
+        refresh_token = login_resp.data["refresh"]
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {login_resp.data['access']}")
+        logout_resp = self.client.post("/api/auth/logout/", {"refresh": refresh_token}, format="json")
+        self.assertEqual(logout_resp.status_code, status.HTTP_200_OK)
+
+        # Reusing blacklisted refresh token must be rejected
+        refresh_resp = self.client.post("/api/auth/refresh/", {"refresh": refresh_token}, format="json")
+        self.assertEqual(refresh_resp.status_code, status.HTTP_401_UNAUTHORIZED)
+
+        # Malicious non-image file disguised as .png must be rejected
+        fake_img = SimpleUploadedFile("evil.png", b"not-a-real-png-binary", content_type="image/png")
+        img_resp = self.client.put("/api/auth/profile/", {"profile_image": fake_img}, format="multipart")
+        self.assertEqual(img_resp.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_csv_formula_injection_sanitized(self):
+        from apps.reports.services import _safe_csv_cell
+        self.assertEqual(_safe_csv_cell("=CMD()"), "'=CMD()")
+        self.assertEqual(_safe_csv_cell("+1+1"), "'+1+1")
+        self.assertEqual(_safe_csv_cell("Normal Subject"), "Normal Subject")
