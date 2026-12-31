@@ -254,3 +254,27 @@ class PrepTrackIntegrationTests(APITestCase):
         )
         self.assertEqual(resp.status_code, status.HTTP_200_OK)
         self.assertEqual(resp.data["user"]["username"], "aspirant")
+
+    def test_supabase_auth_provider_wiring(self):
+        import os
+        from unittest.mock import patch
+
+        self.user.email = "aspirant@preptrack.local"
+        self.user.save(update_fields=["email"])
+
+        with patch.dict(
+            os.environ,
+            {
+                "SUPABASE_AUTH_ENABLED": "True",
+                "SUPABASE_URL": "https://umaufbvqimtgrpmyrvyb.supabase.co",
+                "SUPABASE_ANON_KEY": "test-anon-key",
+            },
+        ), patch("apps.authentication.serializers.authenticate_with_supabase", return_value={"access_token": "sb-tok"}):
+            resp = self.client.post(
+                "/api/auth/login/",
+                {"username": "aspirant", "password": "AnySupabasePassword123!"},
+                format="json",
+            )
+            self.assertEqual(resp.status_code, status.HTTP_200_OK)
+            self.assertEqual(resp.data["auth_provider"], "supabase")
+            self.assertIn("access", resp.data)

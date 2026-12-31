@@ -2,25 +2,53 @@ from django.contrib.auth import get_user_model
 from django.db.models import Q
 from rest_framework import serializers
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
+from rest_framework_simplejwt.tokens import RefreshToken
 from common.serializers import OwnerFKValidationMixin
 from common.validators import validate_image_file
 from .models import UserProfile, UserSettings
+from .supabase_auth import (
+    authenticate_with_supabase,
+    is_supabase_auth_enabled,
+    resolve_authorized_user_by_identifier,
+)
 
 User = get_user_model()
 
 
 class EmailOrUsernameTokenObtainPairSerializer(TokenObtainPairSerializer):
-    """Allow login using either username or email wired to the same Supabase user."""
+    """
+    Allow login using either username or email wired to the same user.
+    When SUPABASE_AUTH_ENABLED=True (with SUPABASE_URL + SUPABASE_ANON_KEY),
+    authenticates credentials against Supabase Auth (GoTrue) and issues
+    application JWT tokens for the single authorized user.
+    """
 
     def validate(self, attrs):
         identifier = (attrs.get(self.username_field) or "").strip()
-        if identifier:
-            user = User.objects.filter(
-                Q(username__iexact=identifier) | Q(email__iexact=identifier)
-            ).first()
-            if user:
-                attrs[self.username_field] = user.username
-        return super().validate(attrs)
+        password = attrs.get("password") or ""
+        user = resolve_authorized_user_by_identifier(identifier)
+
+        if is_supabase_auth_enabled():
+            email = user.email if user and user.email else (identifier if "@" in identifier else "")
+            if not email:
+                raise serializers.ValidationError("No email is configured for this username.")
+            sb_data = authenticate_with_supabase(email, password)
+            if not sb_data:
+                raise serializers.ValidationError("Invalid Supabase credentials.")
+            if not user or not user.is_active:
+                raise serializers.ValidationError("User is not authorized for PrepTrack ERP.")
+            refresh = RefreshToken.for_user(user)
+            return {
+                "refresh": str(refresh),
+                "access": str(refresh.access_token),
+                "auth_provider": "supabase",
+            }
+
+        if user:
+            attrs[self.username_field] = user.username
+        data = super().validate(attrs)
+        data["auth_provider"] = "supabase_postgres"
+        return data
 
 
 class UserProfileSerializer(OwnerFKValidationMixin, serializers.ModelSerializer):

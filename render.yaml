@@ -26,3 +26,9 @@ services:
         value: admin@preptrack.local
       - key: ADMIN_PASSWORD
         sync: false
+      - key: SUPABASE_AUTH_ENABLED
+        value: "False"
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_ANON_KEY
+        sync: false
