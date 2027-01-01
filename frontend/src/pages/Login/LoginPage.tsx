@@ -30,7 +30,14 @@ export const LoginPage: React.FC = () => {
       await login(data.username, data.password);
       navigate('/', { replace: true });
     } catch (err: any) {
-      setServerError(err.response?.data?.detail || 'Invalid username or password.');
+      const d = err.response?.data;
+      setServerError(
+        d?.details?.detail ||
+          d?.details?.non_field_errors?.[0] ||
+          d?.detail ||
+          d?.message ||
+          'Invalid username or password.'
+      );
     }
   };
 

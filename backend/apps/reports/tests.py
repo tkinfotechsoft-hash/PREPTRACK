@@ -315,3 +315,17 @@ class PrepTrackIntegrationTests(APITestCase):
         self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {login_student.data['access']}")
         self.assertEqual(self.client.get("/api/examinations/").status_code, status.HTTP_200_OK)
         self.assertEqual(self.client.get("/api/auth/users/").status_code, status.HTTP_403_FORBIDDEN)
+
+        # Even with SUPABASE_AUTH_ENABLED=True and GoTrue returning None, created user can still log in via Supabase PostgreSQL
+        import os
+        from unittest.mock import patch
+        with patch.dict(
+            os.environ,
+            {"SUPABASE_AUTH_ENABLED": "True", "SUPABASE_URL": "https://example.supabase.co", "SUPABASE_ANON_KEY": "anon"},
+        ), patch("apps.authentication.serializers.authenticate_with_supabase", return_value=None):
+            login_fallback = self.client.post(
+                "/api/auth/login/",
+                {"username": "student1", "password": "StudentPassword123!"},
+                format="json",
+            )
+            self.assertEqual(login_fallback.status_code, status.HTTP_200_OK)

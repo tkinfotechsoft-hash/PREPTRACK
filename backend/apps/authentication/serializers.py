@@ -30,19 +30,25 @@ class EmailOrUsernameTokenObtainPairSerializer(TokenObtainPairSerializer):
 
         if is_supabase_auth_enabled():
             email = user.email if user and user.email else (identifier if "@" in identifier else "")
-            if not email:
-                raise serializers.ValidationError("No email is configured for this username.")
-            sb_data = authenticate_with_supabase(email, password)
-            if not sb_data:
-                raise serializers.ValidationError("Invalid Supabase credentials.")
-            if not user or not user.is_active:
-                raise serializers.ValidationError("User is not authorized for PrepTrack ERP.")
-            refresh = RefreshToken.for_user(user)
-            return {
-                "refresh": str(refresh),
-                "access": str(refresh.access_token),
-                "auth_provider": "supabase",
-            }
+            sb_data = authenticate_with_supabase(email, password) if email else None
+            if sb_data:
+                if not user or not user.is_active:
+                    raise serializers.ValidationError("User is not authorized for PrepTrack ERP.")
+                refresh = RefreshToken.for_user(user)
+                return {
+                    "refresh": str(refresh),
+                    "access": str(refresh.access_token),
+                    "auth_provider": "supabase",
+                }
+            # Fallback to Supabase PostgreSQL auth_user password check for users created via User Management
+            if user and user.is_active and user.check_password(password):
+                refresh = RefreshToken.for_user(user)
+                return {
+                    "refresh": str(refresh),
+                    "access": str(refresh.access_token),
+                    "auth_provider": "supabase_postgres",
+                }
+            raise serializers.ValidationError("Invalid credentials.")
 
         if user:
             attrs[self.username_field] = user.username
