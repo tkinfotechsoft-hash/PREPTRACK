@@ -67,7 +67,6 @@ def get_subject_percentage(subject: Subject) -> dict:
 
 def get_examination_overall_progress(user, examination_id=None) -> dict:
     qs = SubTopic.objects.filter(
-        user=user,
         main_topic__subject__is_archived=False,
         main_topic__subject__is_active=True,
     ).exclude(main_topic__status="archived").exclude(status="archived").select_related("progress_record")

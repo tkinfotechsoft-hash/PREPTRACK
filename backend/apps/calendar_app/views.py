@@ -11,12 +11,12 @@ from .serializers import CalendarEventSerializer
 
 class CalendarEventViewSet(viewsets.ModelViewSet):
     serializer_class = CalendarEventSerializer
-    permission_classes = [permissions.IsAuthenticated, IsOwner]
+    permission_classes = [permissions.IsAuthenticated]
     filterset_fields = ["examination", "event_type", "source_type", "status"]
     search_fields = ["title", "description"]
 
     def get_queryset(self):
-        qs = CalendarEvent.objects.filter(user=self.request.user).select_related("examination")
+        qs = CalendarEvent.objects.all().select_related("examination")
         start = self.request.query_params.get("start")
         end = self.request.query_params.get("end")
         if start:
@@ -35,21 +35,21 @@ class CalendarEventViewSet(viewsets.ModelViewSet):
         local_end = timezone.localtime(event.end_datetime)
         if event.source_id:
             if event.source_type == "study_schedule":
-                StudySchedule.objects.filter(id=event.source_id, user=event.user).update(
+                StudySchedule.objects.filter(id=event.source_id).update(
                     study_date=local_start.date(),
                     start_time=local_start.time().replace(microsecond=0),
                     end_time=local_end.time().replace(microsecond=0),
                 )
             elif event.source_type == "revision":
-                Revision.objects.filter(id=event.source_id, user=event.user).update(
+                Revision.objects.filter(id=event.source_id).update(
                     scheduled_date=local_start.date()
                 )
             elif event.source_type == "test":
-                Test.objects.filter(id=event.source_id, user=event.user).update(
+                Test.objects.filter(id=event.source_id).update(
                     test_date=local_start.date(),
                     start_time=local_start.time().replace(microsecond=0),
                 )
             elif event.source_type == "examination":
-                Examination.objects.filter(id=event.source_id, user=event.user).update(
+                Examination.objects.filter(id=event.source_id).update(
                     exam_date=local_start.date()
                 )

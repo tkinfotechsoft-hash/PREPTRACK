@@ -13,7 +13,7 @@ from .serializers import StudyScheduleSerializer
 
 class StudyScheduleViewSet(viewsets.ModelViewSet):
     serializer_class = StudyScheduleSerializer
-    permission_classes = [permissions.IsAuthenticated, IsOwner]
+    permission_classes = [permissions.IsAuthenticated]
     filterset_fields = ["examination", "subject", "sub_topic", "study_date", "status", "session_type", "priority"]
     search_fields = ["title", "description", "notes", "sub_topic__title"]
     ordering_fields = ["study_date", "start_time", "priority", "created_at"]
@@ -22,11 +22,10 @@ class StudyScheduleViewSet(viewsets.ModelViewSet):
         # Auto-mark past planned schedules as overdue without marking them completed
         today = timezone.localdate()
         StudySchedule.objects.filter(
-            user=self.request.user,
             status="planned",
             study_date__lt=today,
         ).update(status="overdue")
-        qs = StudySchedule.objects.filter(user=self.request.user).select_related(
+        qs = StudySchedule.objects.all().select_related(
             "examination", "subject", "main_topic", "sub_topic"
         )
         date_from = self.request.query_params.get("date_from")
@@ -39,7 +38,6 @@ class StudyScheduleViewSet(viewsets.ModelViewSet):
 
     def _find_overlaps(self, user, study_date, start_time, end_time, exclude_id=None):
         qs = StudySchedule.objects.filter(
-            user=user,
             study_date=study_date,
             start_time__lt=end_time,
             end_time__gt=start_time,

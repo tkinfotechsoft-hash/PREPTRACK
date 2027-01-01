@@ -10,7 +10,7 @@ from .serializers import RevisionSerializer
 
 class RevisionViewSet(viewsets.ModelViewSet):
     serializer_class = RevisionSerializer
-    permission_classes = [permissions.IsAuthenticated, IsOwner]
+    permission_classes = [permissions.IsAuthenticated]
     filterset_fields = ["examination", "sub_topic", "status", "scheduled_date"]
     search_fields = ["sub_topic__title", "notes"]
     ordering_fields = ["scheduled_date", "revision_number", "created_at"]
@@ -18,11 +18,10 @@ class RevisionViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         today = timezone.localdate()
         Revision.objects.filter(
-            user=self.request.user,
             status__in=["pending", "scheduled"],
             scheduled_date__lt=today,
         ).update(status="overdue")
-        return Revision.objects.filter(user=self.request.user).select_related(
+        return Revision.objects.all().select_related(
             "examination", "sub_topic", "sub_topic__main_topic__subject"
         )
 

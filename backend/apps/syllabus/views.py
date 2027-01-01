@@ -14,13 +14,13 @@ from .services import bulk_import_syllabus, get_examination_overall_progress
 
 class SubjectViewSet(viewsets.ModelViewSet):
     serializer_class = SubjectSerializer
-    permission_classes = [permissions.IsAuthenticated, IsOwner]
+    permission_classes = [permissions.IsAuthenticated]
     filterset_fields = ["examination", "is_active", "is_archived", "priority"]
     search_fields = ["name", "description"]
     ordering_fields = ["display_order", "name", "created_at"]
 
     def get_queryset(self):
-        return Subject.objects.filter(user=self.request.user).select_related("examination")
+        return Subject.objects.all().select_related("examination")
 
     def perform_create(self, serializer):
         serializer.save(user=self.request.user)
@@ -50,13 +50,13 @@ class SubjectViewSet(viewsets.ModelViewSet):
 
 class MainTopicViewSet(viewsets.ModelViewSet):
     serializer_class = MainTopicSerializer
-    permission_classes = [permissions.IsAuthenticated, IsOwner]
+    permission_classes = [permissions.IsAuthenticated]
     filterset_fields = ["subject", "subject__examination", "status", "priority"]
     search_fields = ["title", "description"]
     ordering_fields = ["display_order", "title", "created_at"]
 
     def get_queryset(self):
-        return MainTopic.objects.filter(user=self.request.user).select_related("subject").prefetch_related(
+        return MainTopic.objects.all().select_related("subject").prefetch_related(
             "sub_topics", "sub_topics__progress_record"
         )
 
@@ -86,13 +86,13 @@ class MainTopicViewSet(viewsets.ModelViewSet):
 
 class SubTopicViewSet(viewsets.ModelViewSet):
     serializer_class = SubTopicSerializer
-    permission_classes = [permissions.IsAuthenticated, IsOwner]
+    permission_classes = [permissions.IsAuthenticated]
     filterset_fields = ["main_topic", "main_topic__subject", "main_topic__subject__examination", "status", "difficulty", "priority"]
     search_fields = ["title", "description"]
     ordering_fields = ["display_order", "title", "created_at"]
 
     def get_queryset(self):
-        return SubTopic.objects.filter(user=self.request.user).select_related(
+        return SubTopic.objects.all().select_related(
             "main_topic", "main_topic__subject", "progress_record"
         )
 
@@ -126,7 +126,7 @@ class SyllabusHierarchyView(APIView):
 
     def get(self, request):
         examination_id = request.query_params.get("examination")
-        subjects_qs = Subject.objects.filter(user=request.user).select_related("examination")
+        subjects_qs = Subject.objects.all().select_related("examination")
         if examination_id:
             subjects_qs = subjects_qs.filter(examination_id=examination_id)
 
@@ -166,7 +166,7 @@ class SyllabusImportView(APIView):
             )
         validate_file_size(file_obj, max_mb=5)
         validate_import_extension(file_obj)
-        exam = Examination.objects.filter(id=examination_id, user=request.user).first()
+        exam = Examination.objects.filter(id=examination_id).first()
         if not exam:
             return Response({"detail": "Examination not found."}, status=status.HTTP_404_NOT_FOUND)
         try:

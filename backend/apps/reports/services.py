@@ -18,7 +18,7 @@ from apps.tests.models import Test, TestResult
 def compute_study_streak(user) -> int:
     today = timezone.localdate()
     dates = set(
-        StudyLog.objects.filter(user=user, actual_duration_minutes__gt=0)
+        StudyLog.objects.filter(actual_duration_minutes__gt=0)
         .values_list("study_date", flat=True)
         .distinct()
     )
@@ -39,20 +39,20 @@ def get_dashboard_summary(user, examination_id=None, target_date=None):
         today = date.fromisoformat(today)
 
     # Auto-mark overdue schedules
-    StudySchedule.objects.filter(user=user, status="planned", study_date__lt=today).update(status="overdue")
-    Revision.objects.filter(user=user, status__in=["pending", "scheduled"], scheduled_date__lt=today).update(status="overdue")
+    StudySchedule.objects.filter(status="planned", study_date__lt=today).update(status="overdue")
+    Revision.objects.filter(status__in=["pending", "scheduled"], scheduled_date__lt=today).update(status="overdue")
 
     overall = get_examination_overall_progress(user, examination_id)
 
-    exam_qs = Examination.objects.filter(user=user)
-    subj_qs = Subject.objects.filter(user=user, is_archived=False, is_active=True)
-    main_qs = MainTopic.objects.filter(user=user).exclude(status="archived")
-    sched_today = StudySchedule.objects.filter(user=user, study_date=today)
-    logs_today = StudyLog.objects.filter(user=user, study_date=today)
-    tests_qs = Test.objects.filter(user=user).exclude(status__in=["draft", "cancelled"])
-    results_qs = TestResult.objects.filter(user=user).exclude(test__status__in=["draft", "cancelled"])
-    rev_qs = Revision.objects.filter(user=user).exclude(status__in=["completed", "skipped"])
-    overdue_sched = StudySchedule.objects.filter(user=user, status="overdue")
+    exam_qs = Examination.objects.all()
+    subj_qs = Subject.objects.filter(is_archived=False, is_active=True)
+    main_qs = MainTopic.objects.exclude(status="archived")
+    sched_today = StudySchedule.objects.filter(study_date=today)
+    logs_today = StudyLog.objects.filter(study_date=today)
+    tests_qs = Test.objects.exclude(status__in=["draft", "cancelled"])
+    results_qs = TestResult.objects.exclude(test__status__in=["draft", "cancelled"])
+    rev_qs = Revision.objects.exclude(status__in=["completed", "skipped"])
+    overdue_sched = StudySchedule.objects.filter(status="overdue")
 
     if examination_id:
         subj_qs = subj_qs.filter(examination_id=examination_id)
@@ -100,7 +100,7 @@ def get_dashboard_summary(user, examination_id=None, target_date=None):
             "detail": f"{l.actual_duration_minutes} mins ({l.completion_percentage_after}%)",
             "date": l.study_date.isoformat(),
         }
-        for l in StudyLog.objects.filter(user=user).select_related("sub_topic", "examination").order_by("-created_at")[:5]
+        for l in StudyLog.objects.all().select_related("sub_topic", "examination").order_by("-created_at")[:5]
     ]
     recent_tests = [
         {
@@ -154,7 +154,7 @@ def get_weekly_study_analytics(user, examination_id=None, end_date=None):
         end_d = date.fromisoformat(end_d)
     start_d = end_d - timedelta(days=6)
 
-    logs = StudyLog.objects.filter(user=user, study_date__gte=start_d, study_date__lte=end_d)
+    logs = StudyLog.objects.filter(study_date__gte=start_d, study_date__lte=end_d)
     if examination_id:
         logs = logs.filter(examination_id=examination_id)
 
@@ -187,14 +187,14 @@ def build_report_data(user, period="daily", examination_id=None, ref_date=None):
         start_d = today.replace(day=1)
         end_d = today
 
-    logs = StudyLog.objects.filter(user=user, study_date__gte=start_d, study_date__lte=end_d)
-    scheds = StudySchedule.objects.filter(user=user, study_date__gte=start_d, study_date__lte=end_d)
-    results = TestResult.objects.filter(user=user, created_at__date__gte=start_d, created_at__date__lte=end_d).exclude(
+    logs = StudyLog.objects.filter(study_date__gte=start_d, study_date__lte=end_d)
+    scheds = StudySchedule.objects.filter(study_date__gte=start_d, study_date__lte=end_d)
+    results = TestResult.objects.filter(created_at__date__gte=start_d, created_at__date__lte=end_d).exclude(
         test__status__in=["draft", "cancelled"]
     )
-    revs = Revision.objects.filter(user=user, completion_date__gte=start_d, completion_date__lte=end_d, status="completed")
+    revs = Revision.objects.filter(completion_date__gte=start_d, completion_date__lte=end_d, status="completed")
     topics_completed = TopicProgress.objects.filter(
-        user=user, completion_date__gte=start_d, completion_date__lte=end_d, status__in=["completed", "needs_revision"]
+        completion_date__gte=start_d, completion_date__lte=end_d, status__in=["completed", "needs_revision"]
     )
 
     if examination_id:
@@ -208,7 +208,7 @@ def build_report_data(user, period="daily", examination_id=None, ref_date=None):
     planned_mins = scheds.aggregate(t=Sum("planned_duration_minutes"))["t"] or 0
     avg_score = results.aggregate(a=Avg("score_percentage"))["a"] or 0
 
-    subj_qs = Subject.objects.filter(user=user, is_archived=False, is_active=True)
+    subj_qs = Subject.objects.filter(is_archived=False, is_active=True)
     if examination_id:
         subj_qs = subj_qs.filter(examination_id=examination_id)
     subject_breakdown = [

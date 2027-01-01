@@ -75,7 +75,7 @@ def generate_live_notifications(user):
 
 class NotificationViewSet(viewsets.ModelViewSet):
     serializer_class = NotificationSerializer
-    permission_classes = [permissions.IsAuthenticated, IsOwner]
+    permission_classes = [permissions.IsAuthenticated]
     filterset_fields = ["is_read", "notification_type"]
 
     def get_queryset(self):

@@ -82,7 +82,7 @@ def submit_test_attempt(user, test: Test, attempt: TestAttempt = None, auto_subm
     if now > attempt.expires_at:
         auto_submit = True
 
-    questions = list(QuestionBank.objects.filter(test=test, user=user))
+    questions = list(QuestionBank.objects.filter(test=test))
     answers_map = {a.question_id: a for a in attempt.answers.all()}
 
     total_questions = len(questions)
@@ -216,7 +216,7 @@ def bulk_import_questions(user, test: Test, file_obj):
 
 
 def get_test_analytics(user, examination_id=None, subject_id=None, test_type_id=None, date_from=None, date_to=None):
-    qs = TestResult.objects.filter(user=user).exclude(
+    qs = TestResult.objects.all().exclude(
         test__status__in=["draft", "cancelled"]
     ).select_related("test", "test__test_type", "test__subject", "test__examination")
 

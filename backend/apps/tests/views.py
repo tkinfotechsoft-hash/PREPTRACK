@@ -28,13 +28,13 @@ from .services import (
 
 class TestTypeViewSet(viewsets.ModelViewSet):
     serializer_class = TestTypeSerializer
-    permission_classes = [permissions.IsAuthenticated, IsOwner]
+    permission_classes = [permissions.IsAuthenticated]
     filterset_fields = ["is_active"]
     search_fields = ["name", "description"]
     ordering_fields = ["name", "created_at"]
 
     def get_queryset(self):
-        return TestType.objects.filter(user=self.request.user)
+        return TestType.objects.all()
 
     def perform_create(self, serializer):
         serializer.save(user=self.request.user)
@@ -53,13 +53,13 @@ class TestTypeViewSet(viewsets.ModelViewSet):
 
 class TestViewSet(viewsets.ModelViewSet):
     serializer_class = TestSerializer
-    permission_classes = [permissions.IsAuthenticated, IsOwner]
+    permission_classes = [permissions.IsAuthenticated]
     filterset_fields = ["test_type", "examination", "subject", "status", "test_mode", "test_date"]
     search_fields = ["name", "description"]
     ordering_fields = ["test_date", "created_at", "name"]
 
     def get_queryset(self):
-        qs = Test.objects.filter(user=self.request.user).select_related(
+        qs = Test.objects.all().select_related(
             "test_type", "examination", "subject", "main_topic"
         )
         date_from = self.request.query_params.get("date_from")
@@ -130,7 +130,7 @@ class TestViewSet(viewsets.ModelViewSet):
     def save_answer(self, request, pk=None):
         test = self.get_object()
         question_id = request.data.get("question")
-        question = QuestionBank.objects.filter(id=question_id, test=test, user=request.user).first()
+        question = QuestionBank.objects.filter(id=question_id, test=test).first()
         if not question:
             return Response({"detail": "Question not found."}, status=status.HTTP_404_NOT_FOUND)
         try:
@@ -163,13 +163,13 @@ class TestViewSet(viewsets.ModelViewSet):
 
 class QuestionBankViewSet(viewsets.ModelViewSet):
     serializer_class = QuestionBankSerializer
-    permission_classes = [permissions.IsAuthenticated, IsOwner]
+    permission_classes = [permissions.IsAuthenticated]
     filterset_fields = ["test", "examination", "subject", "sub_topic", "difficulty"]
     search_fields = ["question_text", "explanation"]
     ordering_fields = ["display_order", "created_at"]
 
     def get_queryset(self):
-        return QuestionBank.objects.filter(user=self.request.user).select_related("subject", "test")
+        return QuestionBank.objects.all().select_related("subject", "test")
 
     def perform_create(self, serializer):
         serializer.save(user=self.request.user)
@@ -182,7 +182,7 @@ class QuestionBankViewSet(viewsets.ModelViewSet):
             return Response({"detail": "Both 'test' and 'file' are required."}, status=status.HTTP_400_BAD_REQUEST)
         validate_file_size(file_obj, max_mb=5)
         validate_import_extension(file_obj)
-        test = Test.objects.filter(id=test_id, user=request.user).first()
+        test = Test.objects.filter(id=test_id).first()
         if not test:
             return Response({"detail": "Test not found."}, status=status.HTTP_404_NOT_FOUND)
         try:
@@ -196,7 +196,7 @@ class TestAttemptResultView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request, pk):
-        attempt = TestAttempt.objects.filter(id=pk, user=request.user).select_related("test").first()
+        attempt = TestAttempt.objects.filter(id=pk).select_related("test").first()
         if not attempt:
             return Response({"detail": "Attempt not found."}, status=status.HTTP_404_NOT_FOUND)
         if attempt.status == "in_progress":
@@ -225,13 +225,13 @@ class TestAttemptResultView(APIView):
 
 class TestResultViewSet(viewsets.ModelViewSet):
     serializer_class = TestResultSerializer
-    permission_classes = [permissions.IsAuthenticated, IsOwner]
+    permission_classes = [permissions.IsAuthenticated]
     filterset_fields = ["test", "test__examination", "test__subject", "test__test_type", "source_mode", "passed"]
     search_fields = ["test__name", "performance_notes", "weak_topics"]
     ordering_fields = ["created_at", "score_percentage", "accuracy_percentage"]
 
     def get_queryset(self):
-        return TestResult.objects.filter(user=self.request.user).exclude(
+        return TestResult.objects.all().exclude(
             test__status__in=["draft", "cancelled"]
         ).select_related("test", "test__test_type", "test__examination", "test__subject")
 
@@ -240,7 +240,7 @@ class TestResultViewSet(viewsets.ModelViewSet):
         serializer = ManualTestResultInputSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         d = serializer.validated_data
-        test = Test.objects.filter(id=d["test"], user=request.user).first()
+        test = Test.objects.filter(id=d["test"]).first()
         if not test:
             return Response({"detail": "Test not found."}, status=status.HTTP_404_NOT_FOUND)
 

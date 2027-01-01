@@ -29,10 +29,28 @@ class PrepTrackIntegrationTests(APITestCase):
         resp = self.client.get("/api/examinations/")
         self.assertEqual(resp.status_code, status.HTTP_401_UNAUTHORIZED)
 
-    def test_user_ownership_isolation(self):
-        exam = Examination.objects.create(user=self.other_user, name="Secret Exam")
-        resp = self.client.get(f"/api/examinations/{exam.id}/")
-        self.assertEqual(resp.status_code, status.HTTP_404_NOT_FOUND)
+    def test_shared_erp_data_and_separate_user_profiles(self):
+        # Superadmin / user1 creates an examination
+        exam = Examination.objects.create(user=self.other_user, name="Shared UPSC Exam")
+
+        # Authenticated user sees the same shared examination
+        resp_exam = self.client.get(f"/api/examinations/{exam.id}/")
+        self.assertEqual(resp_exam.status_code, status.HTTP_200_OK)
+        self.assertEqual(resp_exam.data["name"], "Shared UPSC Exam")
+
+        # Each user has their own separate UserProfile
+        prof_aspirant = self.client.get("/api/auth/profile/")
+        self.assertEqual(prof_aspirant.data["username"], "aspirant")
+
+        login_other = self.client.post(
+            "/api/auth/login/",
+            {"username": "intruder", "password": "StrongPassword123!"},
+            format="json",
+        )
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {login_other.data['access']}")
+        prof_other = self.client.get("/api/auth/profile/")
+        self.assertEqual(prof_other.data["username"], "intruder")
+        self.assertNotEqual(prof_aspirant.data["id"], prof_other.data["id"])
 
     def test_syllabus_hierarchy_progress_and_revision_workflow(self):
         # 1. Create Exam -> Subject -> MainTopic -> 2 Subtopics
@@ -189,27 +207,18 @@ class PrepTrackIntegrationTests(APITestCase):
             exp = self.client.get(f"/api/reports/weekly/?export={fmt}")
             self.assertEqual(exp.status_code, status.HTTP_200_OK)
 
-    def test_cross_user_fk_idor_and_mass_assignment_blocked(self):
-        other_exam = Examination.objects.create(user=self.other_user, name="Other User Exam")
-        other_subj = Subject.objects.create(user=self.other_user, examination=other_exam, name="Other Subject")
+    def test_cross_user_shared_fk_and_mass_assignment_blocked(self):
+        other_exam = Examination.objects.create(user=self.other_user, name="Shared Exam")
 
-        # Attempting to attach another user's Examination FK to Subject must fail with 400
+        # User can create Subject under shared Examination
         resp_subj = self.client.post(
             "/api/subjects/",
-            {"examination": str(other_exam.id), "name": "Hijacked Subject"},
+            {"examination": str(other_exam.id), "name": "Shared Polity"},
             format="json",
         )
-        self.assertEqual(resp_subj.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(resp_subj.status_code, status.HTTP_201_CREATED)
 
-        # Attempting to attach another user's Subject FK to Note must fail with 400
-        resp_note = self.client.post(
-            "/api/notes/",
-            {"title": "Hijacked Note", "content": "test", "subject": str(other_subj.id)},
-            format="json",
-        )
-        self.assertEqual(resp_note.status_code, status.HTTP_400_BAD_REQUEST)
-
-        # Attempting to spoof `user` field in examination creation must still assign self.user
+        # Attempting to spoof `user` field in examination creation still records self.user
         resp_exam = self.client.post(
             "/api/examinations/",
             {"name": "My Exam", "user": self.other_user.id},

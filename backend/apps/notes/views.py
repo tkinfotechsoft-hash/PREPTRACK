@@ -8,13 +8,13 @@ from .serializers import NoteSerializer
 
 class NoteViewSet(viewsets.ModelViewSet):
     serializer_class = NoteSerializer
-    permission_classes = [permissions.IsAuthenticated, IsOwner]
+    permission_classes = [permissions.IsAuthenticated]
     filterset_fields = ["examination", "subject", "main_topic", "sub_topic", "is_pinned", "is_archived"]
     search_fields = ["title", "content"]
     ordering_fields = ["updated_at", "created_at", "is_pinned"]
 
     def get_queryset(self):
-        return Note.objects.filter(user=self.request.user).select_related(
+        return Note.objects.all().select_related(
             "examination", "subject", "main_topic", "sub_topic"
         )
 

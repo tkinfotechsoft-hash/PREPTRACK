@@ -42,7 +42,7 @@ class DashboardSubjectProgressView(APIView):
 
     def get(self, request):
         exam_id = request.query_params.get("examination")
-        qs = Subject.objects.filter(user=request.user, is_archived=False, is_active=True)
+        qs = Subject.objects.filter(is_archived=False, is_active=True)
         if exam_id:
             qs = qs.filter(examination_id=exam_id)
         data = [{"subject_id": str(s.id), "subject_name": s.name, **get_subject_percentage(s)} for s in qs]
@@ -98,15 +98,15 @@ class GlobalSearchView(APIView):
         if not q:
             return Response({"results": []})
         results = []
-        for e in Examination.objects.filter(user=request.user, name__icontains=q)[:5]:
+        for e in Examination.objects.filter(name__icontains=q)[:5]:
             results.append({"type": "examination", "id": str(e.id), "title": e.name, "url": "/examinations"})
-        for s in Subject.objects.filter(user=request.user, name__icontains=q)[:5]:
+        for s in Subject.objects.filter(name__icontains=q)[:5]:
             results.append({"type": "subject", "id": str(s.id), "title": s.name, "url": "/syllabus"})
-        for st in SubTopic.objects.filter(user=request.user, title__icontains=q)[:5]:
+        for st in SubTopic.objects.filter(title__icontains=q)[:5]:
             results.append({"type": "subtopic", "id": str(st.id), "title": st.title, "url": "/syllabus"})
-        for t in Test.objects.filter(user=request.user, name__icontains=q)[:5]:
+        for t in Test.objects.filter(name__icontains=q)[:5]:
             results.append({"type": "test", "id": str(t.id), "title": t.name, "url": "/tests"})
-        for n in Note.objects.filter(user=request.user, title__icontains=q)[:5]:
+        for n in Note.objects.filter(title__icontains=q)[:5]:
             results.append({"type": "note", "id": str(n.id), "title": n.title, "url": "/notes"})
         return Response({"results": results})
 
@@ -117,11 +117,11 @@ class DataBackupView(APIView):
     def get(self, request):
         user = request.user
         objs = (
-            list(Examination.objects.filter(user=user))
-            + list(Subject.objects.filter(user=user))
-            + list(MainTopic.objects.filter(user=user))
-            + list(SubTopic.objects.filter(user=user))
-            + list(Note.objects.filter(user=user))
+            list(Examination.objects.all())
+            + list(Subject.objects.all())
+            + list(MainTopic.objects.all())
+            + list(SubTopic.objects.all())
+            + list(Note.objects.all())
         )
         payload = django_serializers.serialize("json", objs)
         resp = HttpResponse(payload, content_type="application/json")

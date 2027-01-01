@@ -17,7 +17,7 @@ class TopicProgressListView(generics.ListAPIView):
     search_fields = ["sub_topic__title", "notes"]
 
     def get_queryset(self):
-        return TopicProgress.objects.filter(user=self.request.user).select_related(
+        return TopicProgress.objects.all().select_related(
             "sub_topic", "sub_topic__main_topic", "sub_topic__main_topic__subject"
         )
 
@@ -29,7 +29,7 @@ class ProgressUpdateView(APIView):
         sub_topic_id = request.data.get("sub_topic")
         if not sub_topic_id:
             return Response({"detail": "sub_topic is required."}, status=status.HTTP_400_BAD_REQUEST)
-        sub_topic = SubTopic.objects.filter(id=sub_topic_id, user=request.user).select_related(
+        sub_topic = SubTopic.objects.filter(id=sub_topic_id).select_related(
             "main_topic__subject__examination"
         ).first()
         if not sub_topic:
@@ -38,7 +38,7 @@ class ProgressUpdateView(APIView):
         schedule = None
         schedule_id = request.data.get("schedule")
         if schedule_id:
-            schedule = StudySchedule.objects.filter(id=schedule_id, user=request.user).first()
+            schedule = StudySchedule.objects.filter(id=schedule_id).first()
 
         result = record_progress_update(
             user=request.user,
@@ -62,7 +62,7 @@ class SubjectSummaryView(APIView):
 
     def get(self, request):
         examination_id = request.query_params.get("examination")
-        qs = Subject.objects.filter(user=request.user, is_archived=False, is_active=True)
+        qs = Subject.objects.filter(is_archived=False, is_active=True)
         if examination_id:
             qs = qs.filter(examination_id=examination_id)
         data = []
@@ -89,13 +89,13 @@ class OverallSummaryView(APIView):
 
 class StudyLogViewSet(viewsets.ModelViewSet):
     serializer_class = StudyLogSerializer
-    permission_classes = [permissions.IsAuthenticated, IsOwner]
+    permission_classes = [permissions.IsAuthenticated]
     filterset_fields = ["examination", "sub_topic", "study_date", "status_after"]
     search_fields = ["notes", "sub_topic__title"]
     ordering_fields = ["study_date", "created_at", "actual_duration_minutes"]
 
     def get_queryset(self):
-        return StudyLog.objects.filter(user=self.request.user).select_related(
+        return StudyLog.objects.all().select_related(
             "examination", "sub_topic", "sub_topic__main_topic__subject"
         )
 

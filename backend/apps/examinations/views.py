@@ -10,13 +10,13 @@ from .serializers import ExaminationSerializer
 
 class ExaminationViewSet(viewsets.ModelViewSet):
     serializer_class = ExaminationSerializer
-    permission_classes = [permissions.IsAuthenticated, IsOwner]
+    permission_classes = [permissions.IsAuthenticated]
     filterset_fields = ["status", "category"]
     search_fields = ["name", "category", "description"]
     ordering_fields = ["exam_date", "created_at", "name"]
 
     def get_queryset(self):
-        return Examination.objects.filter(user=self.request.user)
+        return Examination.objects.all()
 
     def perform_create(self, serializer):
         exam = serializer.save(user=self.request.user)
