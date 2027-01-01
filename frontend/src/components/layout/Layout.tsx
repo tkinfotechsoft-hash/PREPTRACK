@@ -162,13 +162,8 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
   };
 
   const unreadCount = notifications.filter((n) => !n.is_read).length;
-  const userName = profile?.full_name || profile?.username || 'Aspirant';
-  const initials = userName
-    .split(' ')
-    .map((p) => p[0])
-    .join('')
-    .slice(0, 2)
-    .toUpperCase();
+  const userName = profile?.username || '';
+  const initials = (userName || 'U').slice(0, 2).toUpperCase();
 
   const todayLabel = new Date().toLocaleDateString('en-IN', {
     weekday: 'short',

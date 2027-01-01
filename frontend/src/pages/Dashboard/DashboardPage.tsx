@@ -86,7 +86,7 @@ export const DashboardPage: React.FC = () => {
 
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good Morning' : hour < 17 ? 'Good Afternoon' : 'Good Evening';
-  const userName = profile?.full_name || profile?.username || 'Aspirant';
+  const userName = profile?.username || '';
 
   const kpis = summary?.kpis || {};
   const weeklyHoursTotal = weeklyData.reduce((acc, d) => acc + (Number(d.hours) || 0), 0).toFixed(1);
@@ -99,7 +99,7 @@ export const DashboardPage: React.FC = () => {
         <div className="flex-between" style={{ gap: 12 }}>
           <div>
             <h1 className="page-title">
-              {greeting}, {userName}
+              {greeting}{userName ? `, ${userName}` : ''}
             </h1>
           </div>
 
