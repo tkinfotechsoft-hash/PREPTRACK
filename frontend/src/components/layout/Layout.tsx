@@ -77,9 +77,9 @@ const NAV_GROUPS = [
   {
     label: 'System',
     items: [
+      { to: '/user-management', label: 'User Management', icon: Users, superuserOnly: true },
       { to: '/notifications', label: 'Notifications', icon: Bell },
       { to: '/settings', label: 'Settings', icon: Settings },
-      { to: '/user-management', label: 'User Management', icon: Users, superuserOnly: true },
     ],
   },
 ];
