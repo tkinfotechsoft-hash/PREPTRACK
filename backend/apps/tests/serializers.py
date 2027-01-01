@@ -150,7 +150,7 @@ class TestAttemptSerializer(serializers.ModelSerializer):
         ]
 
 
-class TestResultSerializer(serializers.ModelSerializer):
+class TestResultSerializer(OwnerFKValidationMixin, serializers.ModelSerializer):
     test_name = serializers.CharField(source="test.name", read_only=True)
     test_type_name = serializers.CharField(source="test.test_type.name", read_only=True)
     examination_name = serializers.CharField(source="test.examination.name", read_only=True)

@@ -1,4 +1,5 @@
 from rest_framework import serializers
+from common.serializers import OwnerFKValidationMixin
 from .models import StudyLog, TopicProgress
 
 
@@ -30,7 +31,7 @@ class TopicProgressSerializer(serializers.ModelSerializer):
         ]
 
 
-class StudyLogSerializer(serializers.ModelSerializer):
+class StudyLogSerializer(OwnerFKValidationMixin, serializers.ModelSerializer):
     sub_topic_title = serializers.CharField(source="sub_topic.title", read_only=True, allow_null=True)
     subject_name = serializers.CharField(source="sub_topic.main_topic.subject.name", read_only=True, allow_null=True)
     examination_name = serializers.CharField(source="examination.name", read_only=True)

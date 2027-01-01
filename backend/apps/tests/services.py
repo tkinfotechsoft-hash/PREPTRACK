@@ -82,7 +82,7 @@ def submit_test_attempt(user, test: Test, attempt: TestAttempt = None, auto_subm
     if now > attempt.expires_at:
         auto_submit = True
 
-    questions = list(QuestionBank.objects.filter(test=test))
+    questions = list(QuestionBank.objects.filter(test=test, user=user))
     answers_map = {a.question_id: a for a in attempt.answers.all()}
 
     total_questions = len(questions)
