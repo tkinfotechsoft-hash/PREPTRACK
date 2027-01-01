@@ -278,3 +278,23 @@ class PrepTrackIntegrationTests(APITestCase):
             self.assertEqual(resp.status_code, status.HTTP_200_OK)
             self.assertEqual(resp.data["auth_provider"], "supabase")
             self.assertIn("access", resp.data)
+
+    def test_supabase_password_change_updates_supabase(self):
+        import os
+        from unittest.mock import patch
+
+        self.user.email = "aspirant@preptrack.local"
+        self.user.save(update_fields=["email"])
+        self.client.force_authenticate(self.user)
+        env = {"SUPABASE_AUTH_ENABLED": "True", "SUPABASE_URL": "https://example.supabase.co", "SUPABASE_ANON_KEY": "k"}
+
+        with patch.dict(os.environ, env), patch(
+            "apps.authentication.serializers.authenticate_with_supabase", return_value={"access_token": "sb-tok"}
+        ), patch("apps.authentication.serializers.update_supabase_password") as update:
+            resp = self.client.post(
+                "/api/auth/change-password/",
+                {"old_password": "OldSupabase123!", "new_password": "NewSupabase123!"},
+                format="json",
+            )
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        update.assert_called_once_with("sb-tok", "NewSupabase123!")

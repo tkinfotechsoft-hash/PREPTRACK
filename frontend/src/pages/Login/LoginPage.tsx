@@ -5,6 +5,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Lock, User, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
+import { getApiErrorMessage } from '../../utils/apiError';
 
 const loginSchema = z.object({
   username: z.string().min(1, 'Username or email is required'),
@@ -30,7 +31,7 @@ export const LoginPage: React.FC = () => {
       await login(data.username, data.password);
       navigate('/', { replace: true });
     } catch (err: any) {
-      setServerError(err.response?.data?.detail || 'Invalid username or password.');
+      setServerError(getApiErrorMessage(err, 'Invalid username or password.'));
     }
   };
 
