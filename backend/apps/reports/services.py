@@ -352,6 +352,13 @@ def get_supabase_storage_metrics() -> dict:
     db_size_bytes = 0
     tables = []
 
+    erp_tables = {
+        "auth_user", "profiles", "user_settings", "examinations", "subjects",
+        "main_topics", "sub_topics", "study_schedules", "study_logs", "topic_progress",
+        "test_types", "tests", "question_bank", "test_attempts", "test_answers",
+        "test_results", "revisions", "calendar_events", "daily_goals", "notes", "notifications",
+    }
+
     if vendor == "postgresql":
         with connection.cursor() as cur:
             cur.execute("SELECT pg_database_size(current_database())")
@@ -368,14 +375,15 @@ def get_supabase_storage_metrics() -> dict:
                 """
             )
             for name, rows, size_b in cur.fetchall():
-                tables.append(
-                    {
-                        "table": name,
-                        "rows": int(rows or 0),
-                        "size_bytes": int(size_b or 0),
-                        "size_kb": round((size_b or 0) / 1024.0, 2),
-                    }
-                )
+                if name in erp_tables:
+                    tables.append(
+                        {
+                            "table": name,
+                            "rows": int(rows or 0),
+                            "size_bytes": int(size_b or 0),
+                            "size_kb": round((size_b or 0) / 1024.0, 2),
+                        }
+                    )
     else:
         db_path = django_settings.DATABASES["default"].get("NAME")
         if db_path and str(db_path) != ":memory:" and os.path.exists(db_path):
