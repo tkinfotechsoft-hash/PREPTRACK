@@ -15,8 +15,14 @@ const api = axios.create({
   },
 });
 
+// Clear any legacy persistent tokens so opening a new tab/session always requires login
+if (typeof window !== 'undefined') {
+  localStorage.removeItem('preptrack_access');
+  localStorage.removeItem('preptrack_refresh');
+}
+
 api.interceptors.request.use((config) => {
-  const token = localStorage.getItem('preptrack_access');
+  const token = sessionStorage.getItem('preptrack_access');
   if (token && config.headers) {
     config.headers.Authorization = `Bearer ${token}`;
   }
@@ -53,11 +59,11 @@ api.interceptors.response.use(
 
       originalRequest._retry = true;
       isRefreshing = true;
-      const refresh = localStorage.getItem('preptrack_refresh');
+      const refresh = sessionStorage.getItem('preptrack_refresh');
       if (!refresh) {
         isRefreshing = false;
-        localStorage.removeItem('preptrack_access');
-        localStorage.removeItem('preptrack_refresh');
+        sessionStorage.removeItem('preptrack_access');
+        sessionStorage.removeItem('preptrack_refresh');
         window.location.href = '/login';
         return Promise.reject(error);
       }
@@ -65,17 +71,17 @@ api.interceptors.response.use(
       try {
         const res = await axios.post(`${API_BASE_URL}/auth/refresh/`, { refresh });
         const newAccess = res.data.access;
-        localStorage.setItem('preptrack_access', newAccess);
+        sessionStorage.setItem('preptrack_access', newAccess);
         if (res.data.refresh) {
-          localStorage.setItem('preptrack_refresh', res.data.refresh);
+          sessionStorage.setItem('preptrack_refresh', res.data.refresh);
         }
         processQueue(null, newAccess);
         originalRequest.headers.Authorization = `Bearer ${newAccess}`;
         return api(originalRequest);
       } catch (refreshError) {
         processQueue(refreshError, null);
-        localStorage.removeItem('preptrack_access');
-        localStorage.removeItem('preptrack_refresh');
+        sessionStorage.removeItem('preptrack_access');
+        sessionStorage.removeItem('preptrack_refresh');
         window.location.href = '/login';
         return Promise.reject(refreshError);
       } finally {

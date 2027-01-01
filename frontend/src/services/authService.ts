@@ -35,18 +35,18 @@ export interface UserSettings {
 export const authService = {
   async login(username: string, password: string) {
     const res = await api.post('/auth/login/', { username, password });
-    localStorage.setItem('preptrack_access', res.data.access);
-    localStorage.setItem('preptrack_refresh', res.data.refresh);
+    sessionStorage.setItem('preptrack_access', res.data.access);
+    sessionStorage.setItem('preptrack_refresh', res.data.refresh);
     return res.data;
   },
 
   async logout() {
-    const refresh = localStorage.getItem('preptrack_refresh');
+    const refresh = sessionStorage.getItem('preptrack_refresh');
     try {
       await api.post('/auth/logout/', { refresh });
     } finally {
-      localStorage.removeItem('preptrack_access');
-      localStorage.removeItem('preptrack_refresh');
+      sessionStorage.removeItem('preptrack_access');
+      sessionStorage.removeItem('preptrack_refresh');
     }
   },
 

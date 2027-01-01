@@ -16,14 +16,14 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [isAuthenticated, setIsAuthenticated] = useState(Boolean(localStorage.getItem('preptrack_access')));
+  const [isAuthenticated, setIsAuthenticated] = useState(Boolean(sessionStorage.getItem('preptrack_access')));
   const [loading, setLoading] = useState(true);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [settings, setSettings] = useState<UserSettings | null>(null);
   const [activeExaminationId, setActiveExaminationIdState] = useState<string>('');
 
   const refreshProfile = async () => {
-    const token = localStorage.getItem('preptrack_access');
+    const token = sessionStorage.getItem('preptrack_access');
     if (!token) {
       setIsAuthenticated(false);
       setLoading(false);
