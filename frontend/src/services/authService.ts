@@ -3,6 +3,7 @@ import api from './api';
 export interface UserProfile {
   id: string;
   username: string;
+  is_superuser?: boolean;
   full_name: string;
   email: string;
   profile_image: string | null;
@@ -74,6 +75,21 @@ export const authService = {
 
   async changePassword(old_password: string, new_password: string) {
     const res = await api.post('/auth/change-password/', { old_password, new_password });
+    return res.data;
+  },
+
+  async getUsers() {
+    const res = await api.get('/auth/users/');
+    return res.data.results ?? res.data;
+  },
+
+  async createUser(data: { username: string; email?: string; full_name?: string; password: string }) {
+    const res = await api.post('/auth/users/', data);
+    return res.data;
+  },
+
+  async toggleUserActive(userId: number) {
+    const res = await api.post(`/auth/users/${userId}/toggle-active/`);
     return res.data;
   },
 };

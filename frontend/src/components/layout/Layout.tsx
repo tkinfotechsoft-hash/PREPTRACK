@@ -30,6 +30,7 @@ import {
   WifiOff,
   Download,
   MoreHorizontal,
+  Users,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useTheme } from '../../contexts/ThemeContext';
@@ -78,6 +79,7 @@ const NAV_GROUPS = [
     items: [
       { to: '/notifications', label: 'Notifications', icon: Bell },
       { to: '/settings', label: 'Settings', icon: Settings },
+      { to: '/user-management', label: 'User Management', icon: Users, superuserOnly: true },
     ],
   },
 ];
@@ -231,9 +233,11 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
                   idx > 0 && <div className="sidebar-divider" />
                 )}
                 {isOpen &&
-                  group.items.map((item) => {
-                    const Icon = item.icon;
-                    return (
+                  group.items
+                    .filter((item: any) => !item.superuserOnly || profile?.is_superuser)
+                    .map((item) => {
+                      const Icon = item.icon;
+                      return (
                       <NavLink
                         key={item.to}
                         to={item.to}

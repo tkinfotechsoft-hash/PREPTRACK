@@ -52,3 +52,28 @@ def resolve_authorized_user_by_identifier(identifier: str):
     if not ident:
         return None
     return User.objects.filter(Q(username__iexact=ident) | Q(email__iexact=ident)).first()
+
+
+def create_supabase_auth_user(email: str, password: str) -> bool:
+    """Create a confirmed user in Supabase Auth when SUPABASE_URL + secret key are configured."""
+    if not is_supabase_auth_enabled() or not email:
+        return False
+    supabase_url = os.getenv("SUPABASE_URL", "").rstrip("/")
+    key = os.getenv("SUPABASE_ANON_KEY", "").strip()
+    endpoint = f"{supabase_url}/auth/v1/admin/users"
+    body = json.dumps({"email": email, "password": password, "email_confirm": True}).encode("utf-8")
+    req = urllib.request.Request(
+        endpoint,
+        data=body,
+        method="POST",
+        headers={
+            "Content-Type": "application/json",
+            "apikey": key,
+            "Authorization": f"Bearer {key}",
+        },
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            return resp.status in (200, 201)
+    except Exception:
+        return False

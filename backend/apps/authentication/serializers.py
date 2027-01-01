@@ -53,6 +53,7 @@ class EmailOrUsernameTokenObtainPairSerializer(TokenObtainPairSerializer):
 
 class UserProfileSerializer(OwnerFKValidationMixin, serializers.ModelSerializer):
     username = serializers.CharField(source="user.username", read_only=True)
+    is_superuser = serializers.BooleanField(source="user.is_superuser", read_only=True)
     active_examination_name = serializers.CharField(
         source="active_examination.name", read_only=True, allow_null=True
     )
@@ -67,6 +68,7 @@ class UserProfileSerializer(OwnerFKValidationMixin, serializers.ModelSerializer)
         fields = [
             "id",
             "username",
+            "is_superuser",
             "full_name",
             "email",
             "profile_image",
@@ -76,7 +78,7 @@ class UserProfileSerializer(OwnerFKValidationMixin, serializers.ModelSerializer)
             "created_at",
             "updated_at",
         ]
-        read_only_fields = ["id", "username", "created_at", "updated_at"]
+        read_only_fields = ["id", "username", "is_superuser", "created_at", "updated_at"]
 
 
 class UserSettingsSerializer(serializers.ModelSerializer):
@@ -114,3 +116,39 @@ class ChangePasswordSerializer(serializers.Serializer):
         if not user.check_password(value):
             raise serializers.ValidationError("Current password is incorrect.")
         return value
+
+
+class ManagedUserSerializer(serializers.ModelSerializer):
+    full_name = serializers.CharField(source="profile.full_name", read_only=True, default="")
+
+    class Meta:
+        model = User
+        fields = [
+            "id",
+            "username",
+            "email",
+            "full_name",
+            "is_active",
+            "is_superuser",
+            "date_joined",
+        ]
+        read_only_fields = fields
+
+
+class CreateManagedUserSerializer(serializers.Serializer):
+    username = serializers.CharField(max_length=150)
+    email = serializers.EmailField(required=False, allow_blank=True, default="")
+    full_name = serializers.CharField(max_length=150, required=False, allow_blank=True, default="")
+    password = serializers.CharField(min_length=8, write_only=True)
+
+    def validate_username(self, value):
+        val = value.strip()
+        if User.objects.filter(username__iexact=val).exists():
+            raise serializers.ValidationError("A user with this username already exists.")
+        return val
+
+    def validate_email(self, value):
+        val = value.strip()
+        if val and User.objects.filter(email__iexact=val).exists():
+            raise serializers.ValidationError("A user with this email already exists.")
+        return val

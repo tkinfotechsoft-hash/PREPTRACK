@@ -23,6 +23,7 @@ import { NotesPage } from './pages/Notes/NotesPage';
 import { ReportsPage } from './pages/Reports/ReportsPage';
 import { NotificationsPage } from './pages/Notifications/NotificationsPage';
 import { SettingsPage } from './pages/Settings/SettingsPage';
+import { UserManagementPage } from './pages/UserManagement/UserManagementPage';
 
 const ProtectedLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <ProtectedRoute>
@@ -54,6 +55,7 @@ export const App: React.FC = () => (
             <Route path="/reports" element={<ProtectedLayout><ReportsPage /></ProtectedLayout>} />
             <Route path="/notifications" element={<ProtectedLayout><NotificationsPage /></ProtectedLayout>} />
             <Route path="/settings" element={<ProtectedLayout><SettingsPage /></ProtectedLayout>} />
+            <Route path="/user-management" element={<ProtectedLayout><UserManagementPage /></ProtectedLayout>} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </BrowserRouter>

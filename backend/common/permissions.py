@@ -8,3 +8,10 @@ class IsOwner(permissions.BasePermission):
         if hasattr(obj, "user"):
             return obj.user == request.user
         return obj == request.user
+
+
+class IsSuperUser(permissions.BasePermission):
+    """Restrict access strictly to superadmin users."""
+
+    def has_permission(self, request, view):
+        return bool(request.user and request.user.is_authenticated and request.user.is_superuser)

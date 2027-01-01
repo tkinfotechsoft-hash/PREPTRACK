@@ -1,16 +1,21 @@
-from django.contrib.auth import update_session_auth_hash
-from rest_framework import generics, permissions, status
+from django.contrib.auth import get_user_model, update_session_auth_hash
+from rest_framework import generics, permissions, status, viewsets
+from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
+from common.permissions import IsSuperUser
 from .models import UserProfile, UserSettings
 from .serializers import (
     ChangePasswordSerializer,
+    CreateManagedUserSerializer,
     EmailOrUsernameTokenObtainPairSerializer,
+    ManagedUserSerializer,
     UserProfileSerializer,
     UserSettingsSerializer,
 )
+from .supabase_auth import create_supabase_auth_user
 
 
 def _get_or_create_profile_and_settings(user):
@@ -101,3 +106,50 @@ class ChangePasswordView(APIView):
         user.save()
         update_session_auth_hash(request, user)
         return Response({"detail": "Password updated successfully."}, status=status.HTTP_200_OK)
+
+
+class UserManagementViewSet(viewsets.GenericViewSet):
+    """Superadmin-only User Management: list and add standard users."""
+
+    permission_classes = [IsSuperUser]
+    serializer_class = ManagedUserSerializer
+
+    def get_queryset(self):
+        return get_user_model().objects.all().select_related("profile").order_by("-date_joined")
+
+    def list(self, request):
+        users = self.get_queryset()
+        return Response(ManagedUserSerializer(users, many=True).data)
+
+    def create(self, request):
+        serializer = CreateManagedUserSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        d = serializer.validated_data
+        User = get_user_model()
+        user = User.objects.create_user(
+            username=d["username"],
+            email=d["email"],
+            password=d["password"],
+            is_staff=False,
+            is_superuser=False,
+            is_active=True,
+        )
+        UserProfile.objects.get_or_create(
+            user=user,
+            defaults={"full_name": d["full_name"] or d["username"], "email": d["email"]},
+        )
+        UserSettings.objects.get_or_create(user=user)
+        if d["email"]:
+            create_supabase_auth_user(d["email"], d["password"])
+        return Response(ManagedUserSerializer(user).data, status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=["post"], url_path="toggle-active")
+    def toggle_active(self, request, pk=None):
+        user = self.get_queryset().filter(pk=pk).first()
+        if not user:
+            return Response({"detail": "User not found."}, status=status.HTTP_404_NOT_FOUND)
+        if user.id == request.user.id:
+            return Response({"detail": "Cannot deactivate your own superadmin account."}, status=status.HTTP_400_BAD_REQUEST)
+        user.is_active = not user.is_active
+        user.save(update_fields=["is_active"])
+        return Response(ManagedUserSerializer(user).data)

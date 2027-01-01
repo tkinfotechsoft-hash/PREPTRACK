@@ -278,3 +278,40 @@ class PrepTrackIntegrationTests(APITestCase):
             self.assertEqual(resp.status_code, status.HTTP_200_OK)
             self.assertEqual(resp.data["auth_provider"], "supabase")
             self.assertIn("access", resp.data)
+
+    def test_user_management_superadmin_only_and_disabled_for_other_users(self):
+        # Non-superuser cannot access /api/auth/users/ (403 Forbidden)
+        resp_forbidden = self.client.get("/api/auth/users/")
+        self.assertEqual(resp_forbidden.status_code, status.HTTP_403_FORBIDDEN)
+
+        # Non-superuser still has full access to ERP modules
+        resp_exams = self.client.get("/api/examinations/")
+        self.assertEqual(resp_exams.status_code, status.HTTP_200_OK)
+
+        # Promote self.user to superuser and create a new standard user
+        self.user.is_superuser = True
+        self.user.save(update_fields=["is_superuser"])
+
+        create_resp = self.client.post(
+            "/api/auth/users/",
+            {
+                "username": "student1",
+                "email": "student1@preptrack.local",
+                "full_name": "Student One",
+                "password": "StudentPassword123!",
+            },
+            format="json",
+        )
+        self.assertEqual(create_resp.status_code, status.HTTP_201_CREATED)
+        self.assertFalse(create_resp.data["is_superuser"])
+
+        # New standard user can log in and use ERP, but gets 403 on User Management
+        login_student = self.client.post(
+            "/api/auth/login/",
+            {"username": "student1", "password": "StudentPassword123!"},
+            format="json",
+        )
+        self.assertEqual(login_student.status_code, status.HTTP_200_OK)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {login_student.data['access']}")
+        self.assertEqual(self.client.get("/api/examinations/").status_code, status.HTTP_200_OK)
+        self.assertEqual(self.client.get("/api/auth/users/").status_code, status.HTTP_403_FORBIDDEN)

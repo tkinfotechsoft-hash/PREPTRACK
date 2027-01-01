@@ -86,6 +86,7 @@ DATABASE_URL = os.getenv("DATABASE_URL", "")
 USE_SQLITE_FALLBACK = os.getenv("USE_SQLITE_FALLBACK", "False").lower() in ("true", "1", "yes")
 
 if "test" in sys.argv:
+    os.environ["SUPABASE_AUTH_ENABLED"] = "False"
     DATABASES = {
         "default": {
             "ENGINE": "django.db.backends.sqlite3",
@@ -200,3 +201,6 @@ if not DEBUG:
     SECURE_BROWSER_XSS_FILTER = True
     SECURE_CONTENT_TYPE_NOSNIFF = True
     X_FRAME_OPTIONS = "DENY"
+
+if "test" in sys.argv:
+    REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"]["login"] = "1000/minute"
