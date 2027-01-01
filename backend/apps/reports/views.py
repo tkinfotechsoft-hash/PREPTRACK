@@ -15,6 +15,7 @@ from .services import (
     export_report_pdf,
     export_report_xlsx,
     get_dashboard_summary,
+    get_supabase_storage_metrics,
     get_weekly_study_analytics,
 )
 
@@ -127,3 +128,10 @@ class DataBackupView(APIView):
         resp = HttpResponse(payload, content_type="application/json")
         resp["Content-Disposition"] = 'attachment; filename="preptrack_backup.json"'
         return resp
+
+
+class StorageMetricsView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        return Response(get_supabase_storage_metrics())

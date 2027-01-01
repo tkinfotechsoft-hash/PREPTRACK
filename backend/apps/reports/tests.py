@@ -338,3 +338,10 @@ class PrepTrackIntegrationTests(APITestCase):
                 format="json",
             )
             self.assertEqual(login_fallback.status_code, status.HTTP_200_OK)
+
+    def test_storage_metrics_endpoint(self):
+        resp = self.client.get("/api/storage-metrics/")
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
+        self.assertIn("database_size_mb", resp.data)
+        self.assertIn("tables", resp.data)
+        self.assertIn("media_storage", resp.data)

@@ -60,4 +60,8 @@ export const reportService = {
     link.remove();
     window.URL.revokeObjectURL(url);
   },
+  async getStorageMetrics() {
+    const res = await api.get('/storage-metrics/');
+    return res.data;
+  },
 };

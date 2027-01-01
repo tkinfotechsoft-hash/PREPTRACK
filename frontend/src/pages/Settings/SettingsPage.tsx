@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { Save, Download, KeyRound, Camera } from 'lucide-react';
+import { Save, Download, KeyRound, Camera, Database, RefreshCw } from 'lucide-react';
 import { authService } from '../../services/authService';
 import { reportService } from '../../services/reportService';
 import { useAuth } from '../../contexts/AuthContext';
 import { useTheme } from '../../contexts/ThemeContext';
 import { useToast } from '../../contexts/ToastContext';
+import { PaginationBar, usePagination } from '../../components/common/PaginationBar';
 import { BackButton } from '../../components/common/BackButton';
 
 export const SettingsPage: React.FC = () => {
@@ -28,6 +29,28 @@ export const SettingsPage: React.FC = () => {
   });
   const [pwForm, setPwForm] = useState({ old_password: '', new_password: '' });
   const [msg, setMsg] = useState('');
+  const [storageMetrics, setStorageMetrics] = useState<any>(null);
+  const [loadingMetrics, setLoadingMetrics] = useState(false);
+
+  const { page, setPage, pageSize, setPageSize, totalItems, totalPages, paginatedItems } = usePagination<any>(
+    storageMetrics?.tables || [],
+    5
+  );
+
+  const loadStorageMetrics = async () => {
+    setLoadingMetrics(true);
+    try {
+      setStorageMetrics(await reportService.getStorageMetrics());
+    } catch {
+      toast.error('Failed to load Supabase storage metrics.');
+    } finally {
+      setLoadingMetrics(false);
+    }
+  };
+
+  useEffect(() => {
+    loadStorageMetrics();
+  }, []);
 
   useEffect(() => {
     if (profile) {
@@ -186,13 +209,104 @@ export const SettingsPage: React.FC = () => {
         </div>
       </div>
 
-      <div className="glass-card p-card" style={{ maxWidth: 480 }}>
-        <h3 style={{ margin: '0 0 14px' }}>Change Password</h3>
-        <form onSubmit={handlePasswordChange}>
-          <div className="form-group"><label className="form-label">Current Password</label><input type="password" required className="form-control" value={pwForm.old_password} onChange={(e) => setPwForm({ ...pwForm, old_password: e.target.value })} /></div>
-          <div className="form-group"><label className="form-label">New Password (min 8 chars)</label><input type="password" required minLength={8} className="form-control" value={pwForm.new_password} onChange={(e) => setPwForm({ ...pwForm, new_password: e.target.value })} /></div>
-          <button type="submit" className="btn btn-secondary"><KeyRound size={16} /> Update Password</button>
-        </form>
+      <div className="grid-2">
+        <div className="glass-card p-card">
+          <h3 style={{ margin: '0 0 14px' }}>Change Password</h3>
+          <form onSubmit={handlePasswordChange}>
+            <div className="form-group"><label className="form-label">Current Password</label><input type="password" required className="form-control" value={pwForm.old_password} onChange={(e) => setPwForm({ ...pwForm, old_password: e.target.value })} /></div>
+            <div className="form-group"><label className="form-label">New Password (min 8 chars)</label><input type="password" required minLength={8} className="form-control" value={pwForm.new_password} onChange={(e) => setPwForm({ ...pwForm, new_password: e.target.value })} /></div>
+            <button type="submit" className="btn btn-secondary"><KeyRound size={16} /> Update Password</button>
+          </form>
+        </div>
+
+        <div className="glass-card p-card">
+          <div className="flex-between mb-16">
+            <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
+              <Database size={18} color="var(--primary)" /> Supabase Storage Metrics
+            </h3>
+            <button
+              type="button"
+              className="btn btn-info btn-sm btn-icon"
+              onClick={loadStorageMetrics}
+              disabled={loadingMetrics}
+              data-tooltip="Refresh Storage Metrics"
+              aria-label="Refresh Storage Metrics"
+            >
+              <RefreshCw size={14} />
+            </button>
+          </div>
+
+          {!storageMetrics ? (
+            <p className="text-muted text-sm">Loading storage metrics...</p>
+          ) : (
+            <>
+              <div className="flex-between text-sm" style={{ marginBottom: 6 }}>
+                <span>
+                  DB Size: <strong>{storageMetrics.database_size_mb} MB</strong> / {storageMetrics.database_quota_mb} MB
+                </span>
+                <span className="badge badge-info">{storageMetrics.database_engine}</span>
+              </div>
+              <div className="progress-track mb-16">
+                <div className="progress-fill" style={{ width: `${storageMetrics.database_usage_percentage}%` }} />
+              </div>
+
+              <div className="grid-3 mb-16" style={{ gap: 8 }}>
+                <div className="erp-card p-card" style={{ padding: '10px 12px' }}>
+                  <div className="text-muted" style={{ fontSize: 11 }}>Tables</div>
+                  <strong style={{ fontSize: 16 }}>{storageMetrics.total_tables}</strong>
+                </div>
+                <div className="erp-card p-card" style={{ padding: '10px 12px' }}>
+                  <div className="text-muted" style={{ fontSize: 11 }}>Total Rows</div>
+                  <strong style={{ fontSize: 16 }}>{storageMetrics.total_rows}</strong>
+                </div>
+                <div className="erp-card p-card" style={{ padding: '10px 12px' }}>
+                  <div className="text-muted" style={{ fontSize: 11 }}>Media Files</div>
+                  <strong style={{ fontSize: 16 }}>
+                    {storageMetrics.media_storage?.file_count ?? 0} ({storageMetrics.media_storage?.size_kb ?? 0} KB)
+                  </strong>
+                </div>
+              </div>
+
+              {storageMetrics.supabase_buckets?.length > 0 && (
+                <div className="flex-row mb-16">
+                  <span className="text-muted text-sm">Storage Buckets:</span>
+                  {storageMetrics.supabase_buckets.map((b: any) => (
+                    <span key={b.id} className="badge badge-violet">{b.name}</span>
+                  ))}
+                </div>
+              )}
+
+              <div className="table-wrap">
+                <table className="erp-table">
+                  <thead>
+                    <tr>
+                      <th>Table</th>
+                      <th>Rows</th>
+                      <th>Size (KB)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {paginatedItems.map((t: any) => (
+                      <tr key={t.table}>
+                        <td><code>{t.table}</code></td>
+                        <td>{t.rows}</td>
+                        <td>{t.size_kb}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <PaginationBar
+                page={page}
+                totalPages={totalPages}
+                pageSize={pageSize}
+                totalItems={totalItems}
+                onPageChange={setPage}
+                onPageSizeChange={setPageSize}
+              />
+            </>
+          )}
+        </div>
       </div>
     </div>
   );

@@ -7,6 +7,7 @@ from .views import (
     DataBackupView,
     GlobalSearchView,
     ReportView,
+    StorageMetricsView,
 )
 
 urlpatterns = [
@@ -17,4 +18,5 @@ urlpatterns = [
     path("reports/<str:period>/", ReportView.as_view(), name="reports-detail"),
     path("search/", GlobalSearchView.as_view(), name="global-search"),
     path("backup/", DataBackupView.as_view(), name="data-backup"),
+    path("storage-metrics/", StorageMetricsView.as_view(), name="storage-metrics"),
 ]

@@ -338,3 +338,110 @@ def export_report_pdf(report_data: dict) -> bytes:
     p.showPage()
     p.save()
     return buf.getvalue()
+
+
+def get_supabase_storage_metrics() -> dict:
+    """Fetch live PostgreSQL / Supabase database size, per-table metrics, and media/bucket usage."""
+    import json
+    import os
+    import urllib.request
+    from django.conf import settings as django_settings
+    from django.db import connection
+
+    vendor = connection.vendor
+    db_size_bytes = 0
+    tables = []
+
+    if vendor == "postgresql":
+        with connection.cursor() as cur:
+            cur.execute("SELECT pg_database_size(current_database())")
+            db_size_bytes = int(cur.fetchone()[0] or 0)
+            cur.execute(
+                """
+                SELECT
+                    relname,
+                    n_live_tup,
+                    pg_total_relation_size(relid) AS total_bytes
+                FROM pg_stat_user_tables
+                WHERE schemaname = 'public'
+                ORDER BY pg_total_relation_size(relid) DESC, relname ASC
+                """
+            )
+            for name, rows, size_b in cur.fetchall():
+                tables.append(
+                    {
+                        "table": name,
+                        "rows": int(rows or 0),
+                        "size_bytes": int(size_b or 0),
+                        "size_kb": round((size_b or 0) / 1024.0, 2),
+                    }
+                )
+    else:
+        db_path = django_settings.DATABASES["default"].get("NAME")
+        if db_path and str(db_path) != ":memory:" and os.path.exists(db_path):
+            db_size_bytes = os.path.getsize(db_path)
+        for model, tbl in [
+            (Examination, "examinations"),
+            (Subject, "subjects"),
+            (MainTopic, "main_topics"),
+            (SubTopic, "sub_topics"),
+            (StudySchedule, "study_schedules"),
+            (StudyLog, "study_logs"),
+            (Test, "tests"),
+            (TestResult, "test_results"),
+            (Revision, "revisions"),
+        ]:
+            tables.append({"table": tbl, "rows": model.objects.count(), "size_bytes": 0, "size_kb": 0.0})
+
+    # Local media directory usage
+    media_files = 0
+    media_bytes = 0
+    media_root = str(django_settings.MEDIA_ROOT)
+    if os.path.isdir(media_root):
+        for root, _, files in os.walk(media_root):
+            for fname in files:
+                media_files += 1
+                try:
+                    media_bytes += os.path.getsize(os.path.join(root, fname))
+                except OSError:
+                    pass
+
+    # Optional Supabase Storage buckets check
+    buckets = []
+    sb_url = os.getenv("SUPABASE_URL", "").rstrip("/")
+    sb_key = os.getenv("SUPABASE_ANON_KEY", "").strip()
+    if sb_url and sb_key:
+        try:
+            req = urllib.request.Request(
+                f"{sb_url}/storage/v1/bucket",
+                headers={"apikey": sb_key, "Authorization": f"Bearer {sb_key}"},
+            )
+            with urllib.request.urlopen(req, timeout=6) as resp:
+                if resp.status == 200:
+                    raw_buckets = json.loads(resp.read().decode("utf-8"))
+                    buckets = [
+                        {"id": b.get("id"), "name": b.get("name"), "public": bool(b.get("public"))}
+                        for b in raw_buckets
+                    ]
+        except Exception:
+            buckets = []
+
+    quota_mb = 500.0  # Supabase PostgreSQL free-tier reference
+    db_size_mb = round(db_size_bytes / (1024.0 * 1024.0), 2)
+
+    return {
+        "database_engine": vendor,
+        "database_size_bytes": db_size_bytes,
+        "database_size_mb": db_size_mb,
+        "database_quota_mb": quota_mb,
+        "database_usage_percentage": min(100.0, round((db_size_mb / quota_mb) * 100.0, 2)),
+        "total_tables": len(tables),
+        "total_rows": sum(t["rows"] for t in tables),
+        "tables": tables,
+        "media_storage": {
+            "file_count": media_files,
+            "size_bytes": media_bytes,
+            "size_kb": round(media_bytes / 1024.0, 2),
+        },
+        "supabase_buckets": buckets,
+    }
