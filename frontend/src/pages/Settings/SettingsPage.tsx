@@ -6,6 +6,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { useTheme } from '../../contexts/ThemeContext';
 import { useToast } from '../../contexts/ToastContext';
 import { BackButton } from '../../components/common/BackButton';
+import { getApiErrorMessage } from '../../utils/apiError';
 
 export const SettingsPage: React.FC = () => {
   const { profile, settings, refreshProfile } = useAuth();
@@ -92,7 +93,7 @@ export const SettingsPage: React.FC = () => {
       setMsg('Password changed successfully!');
       toast.success('Password changed successfully!');
     } catch (err: any) {
-      toast.error(err.response?.data?.message || 'Failed to update password.');
+      toast.error(getApiErrorMessage(err, 'Failed to update password.'));
     }
   };
 

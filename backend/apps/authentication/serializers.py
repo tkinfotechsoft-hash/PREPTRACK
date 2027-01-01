@@ -10,6 +10,7 @@ from .supabase_auth import (
     authenticate_with_supabase,
     is_supabase_auth_enabled,
     resolve_authorized_user_by_identifier,
+    update_supabase_password,
 )
 
 User = get_user_model()
@@ -111,6 +112,20 @@ class ChangePasswordSerializer(serializers.Serializer):
 
     def validate_old_password(self, value):
         user = self.context["request"].user
-        if not user.check_password(value):
+        if is_supabase_auth_enabled():
+            session = authenticate_with_supabase(user.email, value) if user.email else None
+            if not session:
+                raise serializers.ValidationError("Current password is incorrect.")
+            self.supabase_access_token = session["access_token"]
+        elif not user.check_password(value):
             raise serializers.ValidationError("Current password is incorrect.")
         return value
+
+    def save(self):
+        user = self.context["request"].user
+        new_password = self.validated_data["new_password"]
+        if is_supabase_auth_enabled():
+            update_supabase_password(self.supabase_access_token, new_password)
+        else:
+            user.set_password(new_password)
+            user.save()
